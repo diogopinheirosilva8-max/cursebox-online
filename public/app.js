@@ -303,8 +303,8 @@ function renderConvHead() {
   if (focusBtn) focusBtn.addEventListener('click', () => runCmd('chat.focus', { conv: c.key }, focusBtn, null, c.c, 'Janela do WoW trazida para a frente no PC.'));
   const buyerBtn = h('button', { class: 'btn small green', text: '👤 Buyer status', disabled: !online || !c.peer, title: 'Faz /who do comprador no jogo e mostra a resposta na conversa (leva alguns segundos).' });
   buyerBtn.addEventListener('click', () => { buyerBtn.textContent = '👤 Consultando…'; runCmd('chat.buyer', { conv: c.key }, buyerBtn, null, c.c, 'Consulta concluída: a resposta aparece na conversa.'); setTimeout(() => { buyerBtn.textContent = '👤 Buyer status'; }, 1000); });
-  hd.append(nameEl, c.faction ? h('span', { class: c.faction === 'Horda' ? 'fh' : 'fa', text: '· ' + c.faction }) : null, copyBtn, focusBtn, buyerBtn,
-    h('span', { class: 'tag', text: pcName(c.c) }), h('span', { class: 'muted small', text: 'via ' + c.character }));
+  hd.append(...[nameEl, c.faction ? h('span', { class: c.faction === 'Horda' ? 'fh' : 'fa', text: '· ' + c.faction }) : null, copyBtn, focusBtn, buyerBtn,
+    h('span', { class: 'tag', text: pcName(c.c) }), h('span', { class: 'muted small', text: 'via ' + c.character })].filter(Boolean));
 }
 function renderMsgs() {
   const box = $('msgs'); clear(box);
@@ -462,8 +462,8 @@ function renderAccounts() {
     realms.append(row);
   }
   if (st.realms && st.realms.info) realms.append(h('span', { class: 'muted small', text: st.realms.info }));
-  $('macroCount').append(h('span', { text: '🤖 ' }), h('span', { class: 'on-c', text: 'ON ' + (st.header.macroOn || 0) }), h('span', { text: '  |  ' }), h('span', { class: 'off-c', text: 'OFF ' + (st.header.macroOff || 0) }),
-    st.header.cycle ? h('span', { class: 'muted', text: '   ·   Ciclo: ' + st.header.cycle }) : null);
+  $('macroCount').append(...[h('span', { text: '🤖 ' }), h('span', { class: 'on-c', text: 'ON ' + (st.header.macroOn || 0) }), h('span', { text: '  |  ' }), h('span', { class: 'off-c', text: 'OFF ' + (st.header.macroOff || 0) }),
+    st.header.cycle ? h('span', { class: 'muted', text: '   ·   Ciclo: ' + st.header.cycle }) : null].filter(Boolean));
 
   const canAct = !!(comp.online && me && ROLE_RANK[me.role] >= 2);
   for (const a of st.accounts || []) {
@@ -480,9 +480,10 @@ function renderAccounts() {
       h('div', { class: 'robot ' + rob + (canAct && a.open ? ' clickable' : ''), title: (a.macroInfo || '') + (canAct && a.open ? '\nClique para ligar/desligar a macro desta conta.' : ''), text: '🤖',
         onclick: canAct && a.open ? () => runCmd('acc.macro', { login: a.login }, null) : null }),
       h('div', { class: 'bridge' },
-        h('span', { title: b.signal || '', color: b.signalColor, text: '📡' }),
-        h('span', { text: b.character || '' }), h('span', { color: b.factionColor, text: b.faction || '' }),
-        h('span', { color: b.subColor, text: '💳 ' + (b.sub || '—') }), h('span', { color: b.silenceColor, text: '🔇 ' + (b.silence || '—') })),
+        h('span', { class: 'b-ic', title: b.signal || '', color: b.signalColor, text: '📡' }),
+        h('span', { class: 'b-name', title: b.character || '', text: b.character || '' }), h('span', { color: b.factionColor, text: b.faction || '' }),
+        h('span', { class: 'b-ic', title: 'Mensalidade', text: '💳' }), h('span', { class: 'b-bold', title: 'Mensalidade', color: b.subColor, text: b.sub || '—' }),
+        h('span', { class: 'b-ic', title: 'Silence', text: '🔇' }), h('span', { class: 'b-bold b-sil', title: b.silence || 'Silence', color: b.silenceColor, text: b.silence || '—' })),
       h('div', { class: 'rowbtns' },
         rowBtn('▶', 'green', 'Fazer o login só desta conta', canAct && a.open, () => runCmd('acc.login', { login: a.login }, null, 'Fazer o login de ' + a.login + '?')),
         rowBtn('▲', '', 'Subir na lista', canAct, () => runCmd('acc.up', { login: a.login }, null)),

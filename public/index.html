@@ -34,6 +34,7 @@
       <button class="btn small red" id="btnLogout">Sair</button>
     </header>
 
+    <div class="navrow">
     <div class="pcbar" id="pcBar"></div>
 
     <nav class="tabs" id="tabs">
@@ -42,6 +43,7 @@
       <button data-tab="settings" class="tab hidden" id="tabSettings">⚙️ Configurações</button>
       <button data-tab="admin" class="tab hidden" id="tabAdmin">🛡️ Administração</button>
     </nav>
+    </div>
 
     <!-- CHAT GLOBAL -->
     <section id="tab-chat" class="tabpane">
@@ -101,10 +103,9 @@
         <div class="group"><span class="glabel">PROGRAMA</span>
           <button class="btn blue" disabled data-cmd="app.update" data-owner="1" data-heavy="1" data-confirm="ATUALIZAR o CurseBox deste computador? Ele compila a versão do código-fonte (1 a 2 minutos), fecha e abre de novo sozinho. Macros ligadas são desligadas e depois será preciso Sincronizar." title="Compila e abre a versão nova do código-fonte (só o dono).">⬆ Atualizar</button>
         </div>
+        <div class="accinfo"><div class="realms" id="realms"></div><div class="macrocount" id="macroCount"></div></div>
         <div class="note" id="toolNote"></div>
       </div>
-      <div class="realms" id="realms"></div>
-      <div class="macrocount" id="macroCount"></div>
       <div id="accList" class="acclist"></div>
     </section>
 
