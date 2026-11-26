@@ -39,11 +39,13 @@
     <nav class="tabs" id="tabs">
       <button data-tab="chat" class="tab active">🌐 Chat global <span class="badge hidden" id="chatBadge">0</span></button>
       <button data-tab="accounts" class="tab">👤 Contas e Macros</button>
+      <button data-tab="settings" class="tab hidden" id="tabSettings">⚙️ Configurações</button>
       <button data-tab="admin" class="tab hidden" id="tabAdmin">🛡️ Administração</button>
     </nav>
 
     <!-- CHAT GLOBAL -->
     <section id="tab-chat" class="tabpane">
+      <div class="chatbar" id="chatBar"></div>
       <div class="chatwrap">
         <aside class="convlist">
           <div class="convtools">
@@ -77,6 +79,7 @@
           <button class="btn blue" disabled data-cmd="clients.open" data-heavy="1" data-confirm="Abrir os clients do WoW de todas as contas sem janela neste computador?">🚀 Abrir clients</button>
           <button class="btn purple" disabled data-cmd="clients.reload" data-heavy="1" data-confirm="Enviar /reload em todos os clients abertos?">Reload</button>
           <button class="btn gold" disabled data-cmd="clients.sync" data-heavy="1" title="Procura as janelas do WoW e atualiza o estado das contas.">🔄 Sincronizar</button>
+          <button class="btn red" disabled data-cmd="clients.closeall" data-heavy="1" data-confirm="FECHAR TODOS os clients do WoW deste computador? As contas continuam na lista; só os clients fecham (um por vez), as macros e o ciclo são desligados e quem está dentro do jogo sai agora. Tem certeza?">✖ Fechar todos</button>
         </div>
         <div class="group"><span class="glabel">MACRO</span>
           <span class="muted small" id="macroMin">mín. — s</span>
@@ -85,16 +88,29 @@
           <button class="btn gold" disabled id="btnMacApply" title="Aplica mínimo e máximo a todas as contas.">Aplicar</button>
           <button class="btn green" disabled data-cmd="macro.on" data-heavy="1" data-confirm="Ligar a macro de todas as contas com janela?">▶ Ligar</button>
           <button class="btn red" disabled data-cmd="macro.off">⏹ Desligar</button>
-          <button class="btn blue" disabled data-cmd="macro.cyclestop" id="btnCycle" title="O ciclo só pode ser iniciado no próprio CurseBox (ele pergunta os tempos). Aqui dá para parar.">Ciclo</button>
+          <button class="btn blue" disabled id="btnCycle" title="Inicia o ciclo de macro (pergunta o tempo de cada fase) ou, se estiver rodando, para.">Ciclo</button>
         </div>
         <div class="group"><span class="glabel">ALERTAS</span>
           <button class="btn gray" disabled data-cmd="notif.clear">🧹 Limpar notif.</button>
+          <button class="btn gold" disabled data-cmd="app.flash" id="btnFlash" title="Liga/desliga o piscar das janelas do WoW na barra de tarefas.">🔔 Piscar: ON</button>
+        </div>
+        <div class="group"><span class="glabel">CONTAS</span>
+          <button class="btn green" disabled id="btnNewAcc" data-owner="1" data-heavy="1" title="Cadastra uma conta nova neste computador (só o dono).">➕ Nova conta</button>
+          <button class="btn red" disabled data-cmd="acc.clear" data-owner="1" data-heavy="1" data-confirm="EXCLUIR TODAS as contas deste computador? Isso não pode ser desfeito (os clients abertos NÃO são fechados)." title="Remove todas as contas da lista (só o dono).">🗑 Excluir todas</button>
+        </div>
+        <div class="group"><span class="glabel">PROGRAMA</span>
+          <button class="btn blue" disabled data-cmd="app.update" data-owner="1" data-heavy="1" data-confirm="ATUALIZAR o CurseBox deste computador? Ele compila a versão do código-fonte (1 a 2 minutos), fecha e abre de novo sozinho. Macros ligadas são desligadas e depois será preciso Sincronizar." title="Compila e abre a versão nova do código-fonte (só o dono).">⬆ Atualizar</button>
         </div>
         <div class="note" id="toolNote"></div>
       </div>
       <div class="realms" id="realms"></div>
       <div class="macrocount" id="macroCount"></div>
       <div id="accList" class="acclist"></div>
+    </section>
+
+    <!-- CONFIGURAÇÕES DO PROGRAMA (por computador) -->
+    <section id="tab-settings" class="tabpane hidden">
+      <div class="adminwrap" id="settingsBox"></div>
     </section>
 
     <!-- ADMINISTRAÇÃO -->

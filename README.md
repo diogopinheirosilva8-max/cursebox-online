@@ -78,12 +78,42 @@ Só `operator` e `owner` (o papel `chat` não vê nem consegue mandar). Cada com
 | 🔄 Sincronizar | `clients.sync` | |
 | ▶ Ligar / ⏹ Desligar | `macro.on` / `macro.off` | ligar confirma antes |
 | Aplicar (mín/máx) | `macro.apply` | 1 a 3600 s, máximo maior que o mínimo |
-| Ciclo | `macro.cyclestop` | só PARA o ciclo; para iniciar use o CurseBox (ele pergunta os tempos) |
+| ⏱ Ciclo: iniciar / parar | `macro.cyclestart` / `macro.cyclestop` | iniciar abre uma janela com as 4 fases (em minutos, aceita decimais) |
 | 🧹 Limpar notif. | `notif.clear` | |
 | 🤖 da conta | `acc.macro` | liga/desliga a macro daquela conta |
+| ▶ da linha | `acc.login` | login só daquela conta (confirma antes) |
+| ▲ ▼ da linha | `acc.up` / `acc.down` | muda a ordem da conta na lista |
+| ✖ da linha | `acc.close` | fecha o client daquela conta (confirma antes) |
+| número mín/máx da linha | `acc.interval` | intervalo da macro só daquela conta |
+| 👤 Buyer status | `chat.buyer` | faz o /who do comprador; a resposta aparece na conversa (todos os papéis) |
+| 🔄 Ler todas agora | `chat.readall` | lê os whispers pendentes de todas as janelas (todos os papéis) |
+| 🔍 Focar janela | `chat.focus` | traz a janela do WoW para a frente NO PC (operador/dono) |
+| Enviar trazendo a janela | `chat.focusmode` | liga/desliga a opção do CurseBox (operador/dono) |
+| 📋 Copiar nick / copiar mensagem | — | só no navegador, não passa pelo CurseBox |
 | botão de foco da conta | `acc.act` | "Logar o personagem?" / "Iniciar login automático?" / apaga o aviso |
 
-**Nunca** disponíveis pelo site (só no programa): fechar clients, excluir/adicionar contas, ver senhas, atualizar o programa, escolher arquivos/prints.
+## Comandos da Etapa 3 (CurseBox 1.5.0): todos os botões
+
+Operador e dono:
+
+| Botão no site | Comando | Observação |
+|---|---|---|
+| ✖ Fechar todos | `clients.closeall` | confirmação no site (substitui as 2 caixas do programa) |
+| 🔔 Piscar ON/OFF | `app.flash` | |
+| 🔊 Testar som / lista de sons / volume | `app.testsound` / `app.sound` / `app.volume` | aba ⚙️ Configurações |
+
+Só o **dono**:
+
+| Botão no site | Comando | Observação |
+|---|---|---|
+| ➕ Nova conta | `acc.add` | login + senha; a senha passa pelo servidor só para chegar ao PC (nunca é guardada nem vai para o log). Use só com HTTPS |
+| 🗑 da linha / 🗑 Excluir todas | `acc.remove` / `acc.clear` | confirmação no site |
+| ⬆ Atualizar | `app.update` | compila e reinicia o CurseBox (precisa ter clicado em Atualizar uma vez no próprio programa, para ele conhecer a pasta do código) |
+| 📤 Enviar print / erro / .wav | `app.upload` | PNG/JPG/WAV de até 300 KB, conferidos pelo conteúdo; ficam na pasta `remote-files` do CurseBox |
+| 🗑 print de erro | `app.errremove` | |
+| Wow.exe | `app.wowexe` | caminho digitado; o CurseBox confere se existe e se é Wow*.exe |
+
+**Diferenças em relação ao programa** (de propósito, para o site nunca enxergar o seu PC): onde o programa abre uma janela "escolher arquivo", o site **envia** o arquivo escolhido no seu navegador (ou você digita o caminho do Wow.exe); o botão "🌐 Online" só existe no programa (é ele que liga o CurseBox ao site).
 
 Enquanto o CurseBox está ocupado (login, sincronização…), o site mostra "ocupado" e só deixa Pausar/Parar. Todo comando fica registrado no `audit.log` (usuário, computador, comando, conta).
 
@@ -91,6 +121,7 @@ Enquanto o CurseBox está ocupado (login, sincronização…), o site mostra "oc
 
 - Etapa 1 (pronta): conexão, chat global com resposta, contas ao vivo, administração.
 - Etapa 2 (pronta): comandos remotos acima.
+- Etapa 3 (pronta, 1.5.0): todos os botões do programa, incluindo a aba ⚙️ Configurações.
 
 ## Arquivos
 

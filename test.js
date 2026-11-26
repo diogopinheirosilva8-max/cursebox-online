@@ -115,8 +115,62 @@ async function browser(token, label) { const c = client(label); await c.open(); 
   assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 's4')).ok, false); ok('intervalo de macro inválido é recusado no servidor');
   caioWs.send({ t: 'cmd', c: PC, name: 'macro.apply', args: { min: 20, max: 25 }, reqId: 's5' });
   const s5 = await A.wait(m => m.t === 'cmd' && m.reqId === 's5'); assert.deepEqual(s5.args, { min: 20, max: 25 }); ok('intervalo de macro válido chega ao agente');
+  caioWs.send({ t: 'cmd', c: PC, name: 'chat.focusmode', args: { on: 'sim', x: 1 }, reqId: 'f1' });
+  const f1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'f1'); assert.deepEqual(f1.args, { on: false }); ok('"trazer janela" só aceita booleano de verdade');
+  caioWs.send({ t: 'cmd', c: PC, name: 'chat.focus', args: { conv: conv.key }, reqId: 'f2' });
+  await A.wait(m => m.t === 'cmd' && m.reqId === 'f2'); ok('operador pode focar a janela do chat');
+  caioWs.send({ t: 'cmd', c: PC, name: 'acc.interval', args: { login: 'conta@x', min: 22, max: 25, extra: 1 }, reqId: 'i1' });
+  const i1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'i1'); assert.deepEqual(i1.args, { login: 'conta@x', min: 22, max: 25 }); ok('intervalo por conta leva só login, mínimo e máximo');
+  caioWs.send({ t: 'cmd', c: PC, name: 'acc.interval', args: { login: 'conta@x', min: 25, max: 22 }, reqId: 'i2' });
+  assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 'i2')).ok, false); ok('intervalo por conta inválido é recusado');
+  for (const n of ['acc.login', 'acc.up', 'acc.down', 'acc.close']) {
+    caioWs.send({ t: 'cmd', c: PC, name: n, args: { login: 'conta@x' }, reqId: 'x' + n });
+    const x = await A.wait(m => m.t === 'cmd' && m.reqId === 'x' + n); assert.deepEqual(x.args, { login: 'conta@x' });
+  } ok('▶ ▲ ▼ ✖ por conta chegam ao agente só com o login');
   caioWs.send({ t: 'cmd', c: PC, name: 'clients.close', args: {}, reqId: 's6' });
-  assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 's6')).ok, false); ok('"fechar clients" NÃO existe na lista (fica só no CurseBox)');
+  assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 's6')).ok, false); ok('nome inventado "clients.close" não existe na lista');
+
+  // Etapa 3 (1.5.0): todos os botões
+  caioWs.send({ t: 'cmd', c: PC, name: 'clients.closeall', args: { x: 1 }, reqId: 'e1' });
+  const e1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'e1'); assert.deepEqual(e1.args, {}); ok('operador manda "Fechar todos" (sem argumentos)');
+  caioWs.send({ t: 'cmd', c: PC, name: 'macro.cyclestart', args: { s1: 60, s2: 30, s3: 60, s4: 1920, z: 9 }, reqId: 'e2' });
+  const e2 = await A.wait(m => m.t === 'cmd' && m.reqId === 'e2'); assert.deepEqual(e2.args, { s1: 60, s2: 30, s3: 60, s4: 1920 }); ok('ciclo: 4 tempos válidos chegam ao agente');
+  for (const bad of [{ s1: 0, s2: 30, s3: 60, s4: 1 }, { s1: 1, s2: 2, s3: 3, s4: 604801 }, { s1: 1.5, s2: 2, s3: 3, s4: 4 }, { s1: 1, s2: 2, s3: 3 }]) {
+    caioWs.send({ t: 'cmd', c: PC, name: 'macro.cyclestart', args: bad, reqId: 'e3' });
+    assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 'e3')).ok, false); caioWs.msgs = caioWs.msgs.filter(m => m.reqId !== 'e3');
+  } ok('ciclo: tempos inválidos são recusados');
+  caioWs.send({ t: 'cmd', c: PC, name: 'app.volume', args: { value: 70 }, reqId: 'e4' });
+  assert.deepEqual((await A.wait(m => m.t === 'cmd' && m.reqId === 'e4')).args, { value: 70 });
+  caioWs.send({ t: 'cmd', c: PC, name: 'app.volume', args: { value: 101 }, reqId: 'e5' });
+  assert.equal((await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 'e5')).ok, false); ok('volume 0–100 validado no servidor');
+  for (const n of ['app.flash', 'app.testsound']) { caioWs.send({ t: 'cmd', c: PC, name: n, args: {}, reqId: 'y' + n }); await A.wait(m => m.t === 'cmd' && m.reqId === 'y' + n); } ok('operador pode Piscar e Testar som');
+  caioWs.send({ t: 'cmd', c: PC, name: 'app.sound', args: { name: 'Ping' }, reqId: 'e6' });
+  assert.deepEqual((await A.wait(m => m.t === 'cmd' && m.reqId === 'e6')).args, { name: 'Ping' }); ok('operador troca o som');
+  // ações só do dono: o operador é barrado
+  const ownerOnly = [['acc.add', { login: 'a', password: 'b' }], ['acc.remove', { login: 'a' }], ['acc.clear', {}], ['app.update', {}], ['app.wowexe', { path: 'C:\\x\\Wow.exe' }],
+    ['app.errremove', { kind: 'normal', index: 0 }], ['app.upload', { kind: 'wav', data: 'UklGRgAAAAAAAAAAAAAAAAAAAAAAAAAA' }]];
+  for (const [n, a] of ownerOnly) {
+    caioWs.send({ t: 'cmd', c: PC, name: n, args: a, reqId: 'o' + n });
+    const rr = await caioWs.wait(m => m.t === 'cmd.result' && m.reqId === 'o' + n); assert.equal(rr.ok, false); assert(/papel/i.test(rr.error), n);
+  } ok('operador NÃO consegue: nova conta, excluir, atualizar, Wow.exe, enviar arquivos, remover prints');
+  owner.send({ t: 'cmd', c: PC, name: 'acc.add', args: { login: ' conta nova ', password: 'S3nha!forte', extra: 1 }, reqId: 'a1' });
+  const a1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'a1'); assert.deepEqual(a1.args, { login: 'conta nova', password: 'S3nha!forte' }); ok('dono cadastra conta (login limpo, senha chega ao agente)');
+  owner.send({ t: 'cmd', c: PC, name: 'acc.add', args: { login: 'x', password: 'p'.repeat(129) }, reqId: 'a2' });
+  assert.equal((await owner.wait(m => m.t === 'cmd.result' && m.reqId === 'a2')).ok, false);
+  owner.send({ t: 'cmd', c: PC, name: 'acc.add', args: { login: '', password: 'abc' }, reqId: 'a3' });
+  assert.equal((await owner.wait(m => m.t === 'cmd.result' && m.reqId === 'a3')).ok, false); ok('nova conta: login vazio e senha enorme são recusados');
+  const audit = fs.readFileSync(DATA + '/audit.log', 'utf8');
+  assert(!audit.includes('S3nha!forte'), 'senha vazou no log'); assert(audit.includes('acc.add')); ok('a senha da conta NUNCA aparece no log de auditoria');
+  owner.send({ t: 'cmd', c: PC, name: 'app.upload', args: { kind: 'preLogin', data: Buffer.from(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(200)])).toString('base64') }, reqId: 'u1' });
+  const u1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'u1'); assert.equal(u1.args.kind, 'preLogin'); ok('dono envia print (upload chega ao agente)');
+  for (const bad of [{ kind: '../../x', data: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA' }, { kind: 'wav', data: 'não é base64!!' }, { kind: 'wav', data: 'A'.repeat(420001) }]) {
+    owner.send({ t: 'cmd', c: PC, name: 'app.upload', args: bad, reqId: 'u2' });
+    assert.equal((await owner.wait(m => m.t === 'cmd.result' && m.reqId === 'u2')).ok, false); owner.msgs = owner.msgs.filter(m => m.reqId !== 'u2');
+  } ok('upload: destino inventado, base64 inválido e arquivo grande demais são recusados');
+  const audit2 = fs.readFileSync(DATA + '/audit.log', 'utf8'); assert(!audit2.includes('AAAAAAAAAAAA')); ok('conteúdo de arquivo enviado não vai para o log');
+  owner.send({ t: 'cmd', c: PC, name: 'app.wowexe', args: { path: 'D:\\Jogos\\_retail_\\Wow.exe' }, reqId: 'w1' });
+  assert.equal((await A.wait(m => m.t === 'cmd' && m.reqId === 'w1')).args.path, 'D:\\Jogos\\_retail_\\Wow.exe'); ok('dono define o caminho do Wow.exe');
+  for (const n of ['acc.remove', 'acc.clear', 'app.update']) { owner.send({ t: 'cmd', c: PC, name: n, args: n === 'acc.remove' ? { login: 'conta@x' } : {}, reqId: 'z' + n }); await A.wait(m => m.t === 'cmd' && m.reqId === 'z' + n); } ok('dono: excluir conta, excluir todas e atualizar chegam ao agente');
   biaWs.send({ t: 'cmd', c: PC, name: 'chat.send', args: { conv: conv.key, text: 'oi' }, reqId: 'r3' });
   assert.equal((await biaWs.wait(m => m.t === 'cmd.result' && m.reqId === 'r3')).ok, false); ok('usuário sem acesso ao computador não manda comando');
 
@@ -128,12 +182,18 @@ async function browser(token, label) { const c = client(label); await c.open(); 
   biaWs2.send({ t: 'cmd', c: PC, name: 'chat.send', args: { conv: conv.key, text: 'resposta da bia' }, reqId: 'r4' });
   const c4 = await A.wait(m => m.t === 'cmd' && m.reqId === 'r4'); assert.equal(c4.by, 'bia'); ok('usuário "chat" consegue responder whisper');
 
+  biaWs2.send({ t: 'cmd', c: PC, name: 'chat.buyer', args: { conv: conv.key }, reqId: 'b1' });
+  const b1 = await A.wait(m => m.t === 'cmd' && m.reqId === 'b1'); assert.equal(b1.name, 'chat.buyer'); assert.deepEqual(b1.args, { conv: conv.key }); ok('papel "chat" pode pedir Buyer status');
+  biaWs2.send({ t: 'cmd', c: PC, name: 'chat.readall', args: {}, reqId: 'b2' });
+  await A.wait(m => m.t === 'cmd' && m.reqId === 'b2'); ok('papel "chat" pode pedir "Ler todas agora"');
+  biaWs2.send({ t: 'cmd', c: PC, name: 'chat.focus', args: { conv: conv.key }, reqId: 'b3' });
+  assert.equal((await biaWs2.wait(m => m.t === 'cmd.result' && m.reqId === 'b3')).ok, false); ok('papel "chat" NÃO pode focar a janela do PC');
   biaWs2.send({ t: 'cmd', c: PC, name: 'login.all', args: {}, reqId: 's7' });
   const s7 = await biaWs2.wait(m => m.t === 'cmd.result' && m.reqId === 's7'); assert.equal(s7.ok, false); assert(/papel/i.test(s7.error)); ok('papel "chat" não consegue mandar comandos de contas');
 
   // 8. limites e segurança
   const big = client('grande'); await big.open(); big.send({ t: 'auth', token: T });
-  await big.wait(m => m.t === 'init'); big.ws.send(JSON.stringify({ t: 'ping', pad: 'x'.repeat(70000) })); assert.equal(await big.waitClose(), 1009); ok('mensagem gigante do navegador é cortada (1009)');
+  await big.wait(m => m.t === 'init'); big.ws.send(JSON.stringify({ t: 'ping', pad: 'x'.repeat(800000) })); assert.equal(await big.waitClose(), 1009); ok('mensagem gigante do navegador é cortada (1009)');
   // origem diferente
   const code = await new Promise(res => {
     const rq = http.request({ host: '127.0.0.1', port: PORT, path: '/ws', headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Origin: 'http://evil.example' } });

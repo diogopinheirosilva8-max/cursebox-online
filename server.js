@@ -29,7 +29,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_MS = 12 * 3600 * 1000;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_AGENT_PAYLOAD = 4 * 1024 * 1024;
-const MAX_BROWSER_PAYLOAD = 64 * 1024;
+const MAX_BROWSER_PAYLOAD = 700 * 1024;   // folga para o envio de prints/.wav (até 300 KB, em base64)
 const MAX_MSGS_PER_CONV = 200;
 const MAX_CONVS_PER_PC = 2000;
 const ROLE_RANK = { chat: 1, operator: 2, owner: 3 };
@@ -176,6 +176,10 @@ const COMMANDS = {
     return conv && text ? { conv, text } : 'Mensagem vazia.';
   } },
   'chat.markread': { role: 'chat', args: a => { const conv = clip(a && a.conv, 160); return conv ? { conv } : 'Conversa inválida.'; } },
+  'chat.buyer':    { role: 'chat', args: a => { const conv = clip(a && a.conv, 160); return conv ? { conv } : 'Conversa inválida.'; } },   // 👤 Buyer status (/who)
+  'chat.readall':  { role: 'chat', args: noArgs },                                                                                       // 🔄 Ler todas agora
+  'chat.focus':    { role: 'operator', args: a => { const conv = clip(a && a.conv, 160); return conv ? { conv } : 'Conversa inválida.'; } },// 🔍 Focar janela (no PC)
+  'chat.focusmode':{ role: 'operator', args: a => ({ on: !!(a && a.on === true) }) },                                                    // "Enviar trazendo a janela para frente"
   // Etapa 2: comandos das contas (só operator ou dono). Nada que abra janela de confirmação no PC.
   'login.all':      { role: 'operator', args: noArgs },     // ▶ Logar contas
   'login.enterall': { role: 'operator', args: noArgs },     // 👤 Logar todas
@@ -191,6 +195,44 @@ const COMMANDS = {
   'notif.clear':    { role: 'operator', args: noArgs },     // 🧹 Limpar notificações
   'acc.macro':      { role: 'operator', args: argLogin },   // 🤖 liga/desliga a macro de uma conta
   'acc.act':        { role: 'operator', args: argLogin },   // botão da conta (Logar personagem / login / limpar aviso)
+  'acc.login':      { role: 'operator', args: argLogin },   // ▶ da linha: login só desta conta
+  'acc.up':         { role: 'operator', args: argLogin },   // ▲ sobe a conta na lista
+  'acc.down':       { role: 'operator', args: argLogin },   // ▼ desce a conta na lista
+  'acc.close':      { role: 'operator', args: argLogin },   // ✖ fecha o client desta conta
+  'acc.interval':   { role: 'operator', args: a => { const l = argLogin(a); if (typeof l === 'string') return l; const i = argInterval(a); return typeof i === 'string' ? i : { ...l, ...i }; } }, // mín/máx da macro desta conta
+  // Etapa 3 (1.5.0): todos os botões do programa
+  'clients.closeall':{ role: 'operator', args: noArgs },    // ✖ Fechar todos os clients (a confirmação é feita no site)
+  'macro.cyclestart':{ role: 'operator', args: a => {       // ⏱ Ciclo: iniciar (4 fases, em segundos)
+    const v = ['s1', 's2', 's3', 's4'].map(k => Number(a && a[k]));
+    if (v.some(n => !Number.isInteger(n) || n < 1 || n > 604800)) return 'Tempo de fase inválido (1 segundo até 7 dias).';
+    return { s1: v[0], s2: v[1], s3: v[2], s4: v[3] };
+  } },
+  'app.flash':      { role: 'operator', args: noArgs },     // 🔔 Piscar ON/OFF
+  'app.testsound':  { role: 'operator', args: noArgs },     // 🔊 Testar som
+  'app.sound':      { role: 'operator', args: a => { const name = clip(a && a.name, 60); return name ? { name } : 'Som inválido.'; } },
+  'app.volume':     { role: 'operator', args: a => { const value = Number(a && a.value); return Number.isInteger(value) && value >= 0 && value <= 100 ? { value } : 'Volume inválido (0 a 100).'; } },
+  // Só o dono: mexem em contas/senhas, no programa ou nos arquivos do CurseBox
+  'acc.add':        { role: 'owner', args: a => {            // Nova conta (a senha passa pelo servidor só para chegar ao PC; nunca é guardada nem registrada)
+    const login = clip(a && a.login, 64).trim();
+    const password = a && typeof a.password === 'string' ? a.password : '';
+    if (!login) return 'Informe o login.';
+    if (!password || password.length > 128) return 'Informe a senha (até 128 caracteres).';
+    return { login, password };
+  } },
+  'acc.remove':     { role: 'owner', args: argLogin },       // 🗑 Excluir a conta
+  'acc.clear':      { role: 'owner', args: noArgs },         // 🗑 Excluir todas as contas
+  'app.update':     { role: 'owner', args: noArgs },         // ⬆ Atualizar o CurseBox
+  'app.wowexe':     { role: 'owner', args: a => { const p = clip(a && a.path, 260).trim(); return p ? { path: p } : 'Informe o caminho do Wow.exe.'; } },
+  'app.errremove':  { role: 'owner', args: a => {
+    const index = Number(a && a.index), kind = a && a.kind;
+    return (kind === 'normal' || kind === 'crit') && Number.isInteger(index) && index >= 0 && index < 1000 ? { kind, index } : 'Item inválido.';
+  } },
+  'app.upload':     { role: 'owner', args: a => {           // envia um print/.wav para a pasta do CurseBox (nunca lê arquivos do PC)
+    const kind = a && a.kind, data = a && a.data;
+    if (!['preLogin', 'char', 'inGame', 'syncOn', 'syncOff', 'syncChar', 'errNormal', 'errCrit', 'wav'].includes(kind)) return 'Destino inválido.';
+    if (typeof data !== 'string' || data.length < 24 || data.length > 420000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return 'Arquivo inválido ou grande demais (máximo 300 KB).';
+    return { kind, data };
+  } },
 };
 
 // ---------------------------------------------------------------- sanitização do que vem dos agentes
@@ -686,7 +728,7 @@ function onBrowserMessage(b, m) {
       if (b.pending.size >= 20) return fail('Muitos comandos pendentes.');
       const timer = setTimeout(() => { if (b.pending.delete(reqId)) fail('O computador não respondeu.'); }, 60000);
       b.pending.set(reqId, { timer });
-      audit(b.name, 'cmd', { c: id, name, conv: args.conv, login: args.login, min: args.min, max: args.max });
+      audit(b.name, 'cmd', { c: id, name, conv: args.conv, login: args.login, min: args.min, max: args.max, on: args.on, kind: args.kind });   // nunca registra senha, caminho nem conteúdo de arquivo
       agent.ws.send(JSON.stringify({ t: 'cmd', reqId, name, args, by: b.name }));
       return;
     }

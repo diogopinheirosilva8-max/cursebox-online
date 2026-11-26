@@ -111,6 +111,7 @@ async function start() {
   $('tabAdmin').classList.toggle('hidden', me.role !== 'owner');
   // quem só tem o papel "chat" não vê a aba de contas
   document.querySelector('[data-tab="accounts"]').classList.toggle('hidden', me.role === 'chat');
+  $('tabSettings').classList.toggle('hidden', me.role === 'chat');
   wantWs = true; connectWs();
 }
 
@@ -144,13 +145,13 @@ function onMsg(m) {
       if (!selPc || !computers.some(c => c.id === selPc)) selPc = computers[0] ? computers[0].id : null;
       renderAll(); if (selConv && convs.has(selConv)) openConv(selConv, false);
       break;
-    case 'computers': computers = m.list || []; if (selPc && !computers.some(c => c.id === selPc)) selPc = computers[0] ? computers[0].id : null; renderPcBar(); renderPcSelect(); renderAccounts(); if (activeTab === 'admin') loadAdmin(); break;
+    case 'computers': computers = m.list || []; if (selPc && !computers.some(c => c.id === selPc)) selPc = computers[0] ? computers[0].id : null; renderPcBar(); renderPcSelect(); renderAccounts(); renderConvHead(); if (activeTab === 'admin') loadAdmin(); break;
     case 'presence': {
       const c = computers.find(x => x.id === m.c);
       if (c) { c.online = m.online; c.lastSeen = m.lastSeen; if (m.version) c.version = m.version; }
-      renderPcBar(); renderHeader(); renderAccounts(); break;
+      renderPcBar(); renderHeader(); renderAccounts(); renderConvHead(); break;
     }
-    case 'state': states[m.c] = { state: m.state, at: m.at }; if (m.c === selPc) { renderHeader(); renderAccounts(); } break;
+    case 'state': states[m.c] = { state: m.state, at: m.at }; if (m.c === selPc) { renderHeader(); renderAccounts(); if (activeTab === 'settings') renderSettings(); } break;
     case 'chat.convs': {
       for (const k of [...convs.keys()]) if (k.startsWith(m.c + '|')) convs.delete(k);
       for (const c of m.convs || []) convs.set(ck(m.c, c.key), { c: m.c, ...c });
@@ -186,8 +187,9 @@ function onMsg(m) {
 document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
   activeTab = btn.dataset.tab;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
-  for (const t of ['chat', 'accounts', 'admin']) $('tab-' + t).classList.toggle('hidden', t !== activeTab);
+  for (const t of ['chat', 'accounts', 'settings', 'admin']) $('tab-' + t).classList.toggle('hidden', t !== activeTab);
   if (activeTab === 'admin') loadAdmin();
+  if (activeTab === 'settings') renderSettings(true);
 }));
 
 function renderAll() { renderPcBar(); renderPcSelect(); renderHeader(); renderConvs(); renderAccounts(); updateUnread(); }
@@ -197,7 +199,7 @@ function renderPcBar() {
   const bar = $('pcBar'); clear(bar);
   if (!computers.length) { bar.append(h('span', { class: 'muted', text: 'Nenhum computador liberado para você.' })); return; }
   for (const c of computers) {
-    bar.append(h('div', { class: 'pc' + (c.id === selPc ? ' sel' : ''), title: c.online ? 'Online' : 'Offline desde ' + fmtTime(c.lastSeen), onclick: () => { selPc = c.id; renderPcBar(); renderHeader(); renderAccounts(); } },
+    bar.append(h('div', { class: 'pc' + (c.id === selPc ? ' sel' : ''), title: c.online ? 'Online' : 'Offline desde ' + fmtTime(c.lastSeen), onclick: () => { selPc = c.id; renderPcBar(); renderHeader(); renderAccounts(); renderSettings(true); } },
       h('span', { class: 'dot' + (c.online ? ' on' : '') }), h('span', { text: c.name }),
       c.version ? h('span', { class: 'muted small', text: 'v' + c.version }) : null));
   }
@@ -213,6 +215,7 @@ $('convSearch').addEventListener('input', renderConvs);
 
 // ------------------------------------------------------------------ cabeçalho
 function renderHeader() {
+  renderChatBar();
   const st = selPc && states[selPc] ? states[selPc].state : null, comp = computers.find(c => c.id === selPc);
   const gs = $('globalStatus'); clear(gs);
   if (!comp) { gs.append(h('span', { class: 'muted', text: 'Escolha um computador.' })); }
@@ -227,6 +230,35 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ CHAT GLOBAL
+async function copyText(text, label) {
+  try { await navigator.clipboard.writeText(text); toast('📋 Copiado: ' + label); return; } catch { /* tenta o jeito antigo */ }
+  const ta = h('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.append(ta); ta.select();
+  let okc = false; try { okc = document.execCommand('copy'); } catch { okc = false; }
+  ta.remove(); if (okc) toast('📋 Copiado: ' + label); else toast('Não consegui copiar. Selecione o texto e use Ctrl+C.', true);
+}
+const shortText = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
+
+// Barra do chat (como a do programa): status, ON/OFF, "trazer janela", "Ler todas agora" — do computador selecionado.
+function renderChatBar() {
+  const bar = $('chatBar'); if (!bar) return; clear(bar);
+  const comp = computers.find(c => c.id === selPc), st = selPc && states[selPc] ? states[selPc].state : null;
+  const operator = !!(me && ROLE_RANK[me.role] >= 2), hd = st && st.header ? st.header : null;
+  if (!comp) return;
+  bar.append(h('span', { class: 'tag', text: comp.name }));
+  if (hd && hd.chatStatus) bar.append(h('span', { color: hd.chatStatusColor, class: 'chatstat', text: hd.chatStatus }));
+  else bar.append(h('span', { class: 'muted small chatstat', text: comp.online ? '' : 'Computador offline.' }));
+  if (hd) bar.append(h('span', { class: 'pill' }, h('span', { text: '🤖 ' }), h('span', { class: 'on-c', text: 'ON ' + (hd.macroOn || 0) }), h('span', { text: ' | ' }), h('span', { class: 'off-c', text: 'OFF ' + (hd.macroOff || 0) })));
+  if (operator) {
+    const cb = h('input', { type: 'checkbox', checked: !!(hd && hd.sendFocus), disabled: !comp.online });
+    cb.addEventListener('change', () => runCmd('chat.focusmode', { on: cb.checked }, cb, null, comp.id, cb.checked ? 'Vai trazer a janela do WoW para a frente ao enviar.' : 'Envio em segundo plano.'));
+    bar.append(h('label', { class: 'small muted' }, cb, ' Enviar trazendo a janela para frente'));
+  }
+  const rb = h('button', { class: 'btn small', text: '🔄 Ler todas agora', disabled: !comp.online, title: 'Lê agora os whispers pendentes de todas as janelas deste computador.' });
+  rb.addEventListener('click', () => runCmd('chat.readall', {}, rb, null, comp.id, 'Leitura iniciada em ' + comp.name + '.'));
+  bar.append(rb);
+}
+
 function sortedConvs() {
   const q = fold($('convSearch').value.trim()), pc = $('convPc').value;
   return [...convs.values()].filter(c => (!pc || c.c === pc) && (!q || fold(c.peerFull).includes(q) || fold(c.peer).includes(q) || fold(c.character).includes(q)))
@@ -239,8 +271,9 @@ function renderConvs() {
   for (const c of list.slice(0, 400)) {
     const k = ck(c.c, c.key);
     box.append(h('div', { class: 'conv' + (k === selConv ? ' sel' : '') + (c.unread ? ' unread' : ''), onclick: () => openConv(k, true) },
-      h('div', { class: 'l1' }, h('span', { text: c.peerFull || c.peer || '(sistema)' }),
+      h('div', { class: 'l1' }, c.hasGM ? h('span', { class: 'gmtag', text: '[GM]' }) : null, h('span', { text: c.peerFull || c.peer || '(sistema)' }),
         c.faction ? h('span', { class: c.faction === 'Horda' ? 'fh' : 'fa', text: '· ' + c.faction }) : null,
+        c.peerFull ? h('button', { class: 'iconbtn', text: '📋', title: 'Copiar Nick-Reino', onclick: e => { e.stopPropagation(); copyText(c.peerFull, c.peerFull); } }) : null,
         c.unread ? h('span', { class: 'unreaddot', text: String(c.unread) }) : null),
       h('div', { class: 'l2' }, h('span', { class: 'tag', text: pcName(c.c) }), h('span', { text: 'via ' + c.character }), h('span', { text: fmtTime(c.lastTime) })),
       h('div', { class: 'prev', text: c.lastPreview })));
@@ -262,7 +295,15 @@ function openConv(k, byClick) {
 function renderConvHead() {
   const hd = $('convHead'); clear(hd); const c = convs.get(selConv);
   if (!c) { hd.append(h('span', { class: 'muted', text: 'Escolha uma conversa à esquerda.' })); return; }
-  hd.append(h('span', { text: c.peerFull || c.peer }), c.faction ? h('span', { class: c.faction === 'Horda' ? 'fh' : 'fa', text: '· ' + c.faction }) : null,
+  const comp = computers.find(x => x.id === c.c), online = !!(comp && comp.online), operator = !!(me && ROLE_RANK[me.role] >= 2);
+  const nameEl = h('span', { class: 'peername', text: c.peerFull || c.peer, title: 'Clique para marcar como lida' });
+  nameEl.addEventListener('click', () => { if (c.unread) send({ t: 'cmd', c: c.c, name: 'chat.markread', args: { conv: c.key }, reqId: 'r' + Date.now() }); });
+  const copyBtn = h('button', { class: 'btn small', text: '📋 Copiar nick', title: 'Copia o Nick-Reino', onclick: () => copyText(c.peerFull || c.peer, c.peerFull || c.peer) });
+  const focusBtn = operator ? h('button', { class: 'btn small gold', text: '🔍 Focar janela', disabled: !online, title: 'Traz para frente, NO PC, a janela do WoW deste chat.' }) : null;
+  if (focusBtn) focusBtn.addEventListener('click', () => runCmd('chat.focus', { conv: c.key }, focusBtn, null, c.c, 'Janela do WoW trazida para a frente no PC.'));
+  const buyerBtn = h('button', { class: 'btn small green', text: '👤 Buyer status', disabled: !online || !c.peer, title: 'Faz /who do comprador no jogo e mostra a resposta na conversa (leva alguns segundos).' });
+  buyerBtn.addEventListener('click', () => { buyerBtn.textContent = '👤 Consultando…'; runCmd('chat.buyer', { conv: c.key }, buyerBtn, null, c.c, 'Consulta concluída: a resposta aparece na conversa.'); setTimeout(() => { buyerBtn.textContent = '👤 Buyer status'; }, 1000); });
+  hd.append(nameEl, c.faction ? h('span', { class: c.faction === 'Horda' ? 'fh' : 'fa', text: '· ' + c.faction }) : null, copyBtn, focusBtn, buyerBtn,
     h('span', { class: 'tag', text: pcName(c.c) }), h('span', { class: 'muted small', text: 'via ' + c.character }));
 }
 function renderMsgs() {
@@ -272,7 +313,8 @@ function renderMsgs() {
     const kind = String(m.kind || '').toLowerCase();
     const cls = kind === 'outgoing' ? 'out' : kind === 'incoming' ? 'in' + (m.gm ? ' gm' : '') : kind === 'failed' ? 'failed' : kind === 'who' ? 'who' + (String(m.text).includes('ONLINE') ? ' online' : '') : 'system';
     box.append(h('div', { class: 'bubble ' + cls }, h('div', { text: (m.gm && kind === 'incoming' ? '[GM] ' : '') + m.text }),
-      h('div', { class: 'meta', text: fmtTime(m.time) + (m.status ? '  ' + m.status : '') })));
+      h('div', { class: 'meta' }, h('button', { class: 'linkbtn', text: '📋 copiar', title: 'Copiar o texto desta mensagem', onclick: () => copyText(m.text, 'mensagem "' + shortText(m.text, 40) + '"') }),
+        h('span', { text: fmtTime(m.time) + (m.status ? '  ' + m.status : '') }))));
   }
   box.scrollTop = box.scrollHeight;
 }
@@ -295,31 +337,37 @@ $('sendForm').addEventListener('submit', e => {
 const ROLE_RANK = { chat: 1, operator: 2, owner: 3 };
 
 // Manda um comando ao CurseBox do computador selecionado e mostra o resultado.
-function runCmd(name, args, btn, confirmMsg) {
-  const comp = computers.find(c => c.id === selPc);
+function runCmd(name, args, btn, confirmMsg, pcId, okMsg) {
+  const comp = computers.find(c => c.id === (pcId || selPc));
   if (!comp || !comp.online) return toast('Este computador está offline.', true);
   if (confirmMsg && !confirm(comp.name + ': ' + confirmMsg)) return;
   const reqId = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
   if (!send({ t: 'cmd', c: comp.id, name, args: args || {}, reqId })) return toast('Sem conexão com o servidor.', true);
   if (btn) btn.disabled = true;
-  const done = r => { if (btn) btn.disabled = false; if (r.ok) toast('✔ Enviado a ' + comp.name + '.'); else toast(r.error || 'Falhou.', true); renderAccounts(); };
+  const done = r => { if (btn) btn.disabled = false; if (r.ok) toast(okMsg || ('✔ Enviado a ' + comp.name + '.')); else toast(r.error || 'Falhou.', true); renderAccounts(); };
   pending.set(reqId, done);
   setTimeout(() => { if (pending.delete(reqId)) { if (btn) btn.disabled = false; toast('Sem resposta do computador.', true); } }, 70000);
 }
 
 // Liga/desliga os botões da barra conforme o estado do computador selecionado.
 function updateToolbar(comp, st) {
-  const online = !!(comp && comp.online && st && st.header), operator = !!(me && ROLE_RANK[me.role] >= 2);
+  const online = !!(comp && comp.online && st && st.header), operator = !!(me && ROLE_RANK[me.role] >= 2), owner = !!(me && me.role === 'owner');
   const busy = online && st.header.busy && st.header.busy.on, hd = online ? st.header : {};
   for (const b of document.querySelectorAll('#toolbar button[data-cmd]')) {
     let on = online && operator;
+    if (b.dataset.owner) on = on && owner;
     if (b.dataset.busy) on = on && busy && (b.dataset.cmd !== 'login.stop' || hd.busy.cancel) && (b.dataset.cmd !== 'login.pause' || hd.busy.pause);
     else if (b.dataset.heavy) on = on && !busy;
-    if (b.dataset.cmd === 'macro.cyclestop') on = on && !!hd.cycle;
     b.disabled = !on;
   }
+  $('btnCycle').disabled = !(online && operator && (hd.cycle || !busy));
+  $('btnNewAcc').disabled = !(online && owner && !busy);
+  $('btnNewAcc').classList.toggle('hidden', !owner);
+  for (const b of document.querySelectorAll('#toolbar [data-owner]')) b.classList.toggle('hidden', !owner);
+  const fl = online && st.settings ? st.settings.flashOn : true;
+  $('btnFlash').textContent = fl ? '🔔 Piscar: ON' : '🔕 Piscar: OFF';
   $('btnPause').textContent = hd.pauseText || '⏸ Pausar';
-  $('btnCycle').textContent = hd.cycle ? '⏹ Ciclo: parar' : 'Ciclo';
+  $('btnCycle').textContent = hd.cycle ? '⏹ Ciclo: parar' : '⏱ Ciclo: iniciar';
   const ins = [$('macMin'), $('macMax')];
   for (const el of ins) {
     el.disabled = !(online && operator);
@@ -338,8 +386,64 @@ $('toolbar').addEventListener('click', e => {
     delete $('macMin').dataset.touched; delete $('macMax').dataset.touched;
     return runCmd('macro.apply', { min, max }, b, 'Aplicar mínimo ' + min + ' s e máximo ' + max + ' s a TODAS as contas?');
   }
+  if (b.id === 'btnCycle') {
+    const st = selPc && states[selPc] ? states[selPc].state : null;
+    if (st && st.header && st.header.cycle) return runCmd('macro.cyclestop', {}, b, 'Parar o ciclo de macro?');
+    return cycleModal(st);
+  }
+  if (b.id === 'btnNewAcc') return newAccountModal();
   if (b.dataset.cmd) runCmd(b.dataset.cmd, {}, b, b.dataset.confirm);
 });
+
+// Janela do ciclo de macro (igual à do programa: minutos de cada fase, aceita decimais)
+function cycleModal(st) {
+  const cy = (st && st.settings && st.settings.cycle) || { s1: 60, s2: 30, s3: 60, s4: 1920 };
+  const names = ['🟢 1) Macros ligadas', '🔴 2) Macros desligadas', '🟢 3) Macros ligadas', '🔴 4) Pausa (macros desligadas)'];
+  const inputs = [cy.s1, cy.s2, cy.s3, cy.s4].map(sec => h('input', { class: 'numin wide', inputmode: 'decimal', value: String(Math.round(sec / 60 * 100) / 100) }));
+  const err = h('div', { class: 'err' });
+  openModal(h('h3', { text: '⏱ Ciclo de macro' }),
+    h('div', { class: 'muted small', text: 'Quantos minutos dura cada fase? Pode usar decimais (0,5 = 30 segundos). Depois da fase 4 o ciclo recomeça na fase 1.' }),
+    ...inputs.map((inp, i) => h('label', { class: 'frow' }, h('span', { text: names[i] }), inp, h('span', { class: 'muted small', text: 'min' }))),
+    err,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn green', text: '▶ Iniciar ciclo', onclick: () => {
+        const secs = inputs.map(i => Math.round(parseFloat(String(i.value).trim().replace(',', '.')) * 60));
+        const bad = secs.findIndex(n => !Number.isFinite(n) || n < 1 || n > 604800);
+        if (bad >= 0) { err.textContent = 'Fase ' + (bad + 1) + ': digite os minutos (de 0,02 até 10080). Exemplo: 0,5 ou 32.'; return; }
+        closeModal(); runCmd('macro.cyclestart', { s1: secs[0], s2: secs[1], s3: secs[2], s4: secs[3] }, null, null, null, '✔ Ciclo iniciado.');
+      } }),
+      h('button', { class: 'btn', text: 'Cancelar', onclick: closeModal })));
+}
+
+// Nova conta (só o dono). A senha vai pelo servidor só para chegar ao PC; não é guardada nem registrada.
+function newAccountModal() {
+  const l = h('input', { placeholder: 'login da conta', maxlength: 64, autocomplete: 'off' });
+  const p = h('input', { type: 'password', placeholder: 'senha da conta', maxlength: 128, autocomplete: 'new-password' });
+  const err = h('div', { class: 'err' });
+  openModal(h('h3', { text: '➕ Nova conta' }), l, p,
+    h('div', { class: 'muted small', text: 'A senha passa pelo servidor do site só para chegar ao CurseBox deste computador; o servidor não a guarda nem a registra. Mesmo assim, use isto só com o site em HTTPS (o endereço começa com https://).' }),
+    err,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn green', text: 'Cadastrar', onclick: () => {
+        if (!l.value.trim() || !p.value) { err.textContent = 'Preencha o login e a senha.'; return; }
+        const login = l.value.trim(), password = p.value; p.value = '';
+        closeModal(); runCmd('acc.add', { login, password }, null, null, null, '✔ Conta ' + login + ' cadastrada.');
+      } }),
+      h('button', { class: 'btn', text: 'Cancelar', onclick: closeModal })));
+  l.focus();
+}
+
+function rowBtn(label, cls, title, enabled, fn) {
+  const b = h('button', { class: 'rowbtn ' + cls, text: label, title, disabled: !enabled });
+  b.addEventListener('click', fn); return b;
+}
+function editInterval(a) {
+  const v = prompt('Intervalo da macro de ' + a.login + ' em segundos, no formato mínimo-máximo (ex.: 22-25):', a.min + '-' + a.max);
+  if (v === null) return;
+  const m = /^\s*(\d{1,4})\s*[-–]\s*(\d{1,4})\s*$/.exec(v);
+  if (!m || !(+m[1] >= 1) || !(+m[2] > +m[1])) return toast('Formato inválido. Use mínimo-máximo, com o máximo maior que o mínimo. Ex.: 22-25', true);
+  runCmd('acc.interval', { login: a.login, min: +m[1], max: +m[2] }, null);
+}
 
 function renderAccounts() {
   const list = $('accList'), realms = $('realms'); clear(list); clear(realms);
@@ -371,15 +475,100 @@ function renderAccounts() {
       h('div', { class: 'focusbtn ' + fCls + (canAct && (a.charSelect || a.loginScreen || a.notif) ? ' clickable' : ''), text: fText,
         onclick: canAct && (a.charSelect || a.loginScreen || a.notif) ? () => runCmd('acc.act', { login: a.login }, null) : null }),
       h('div', { class: 'accLogin', title: a.login, text: a.login }),
-      h('div', { class: 'num', text: String(a.min) }), h('div', { class: 'num', text: String(a.max) }),
+      h('div', { class: 'num' + (canAct ? ' clickable' : ''), text: String(a.min), title: canAct ? 'Clique para mudar o intervalo da macro desta conta' : '', onclick: canAct ? () => editInterval(a) : null }),
+      h('div', { class: 'num' + (canAct ? ' clickable' : ''), text: String(a.max), title: canAct ? 'Clique para mudar o intervalo da macro desta conta' : '', onclick: canAct ? () => editInterval(a) : null }),
       h('div', { class: 'robot ' + rob + (canAct && a.open ? ' clickable' : ''), title: (a.macroInfo || '') + (canAct && a.open ? '\nClique para ligar/desligar a macro desta conta.' : ''), text: '🤖',
         onclick: canAct && a.open ? () => runCmd('acc.macro', { login: a.login }, null) : null }),
       h('div', { class: 'bridge' },
         h('span', { title: b.signal || '', color: b.signalColor, text: '📡' }),
         h('span', { text: b.character || '' }), h('span', { color: b.factionColor, text: b.faction || '' }),
         h('span', { color: b.subColor, text: '💳 ' + (b.sub || '—') }), h('span', { color: b.silenceColor, text: '🔇 ' + (b.silence || '—') })),
+      h('div', { class: 'rowbtns' },
+        rowBtn('▶', 'green', 'Fazer o login só desta conta', canAct && a.open, () => runCmd('acc.login', { login: a.login }, null, 'Fazer o login de ' + a.login + '?')),
+        rowBtn('▲', '', 'Subir na lista', canAct, () => runCmd('acc.up', { login: a.login }, null)),
+        rowBtn('▼', '', 'Descer na lista', canAct, () => runCmd('acc.down', { login: a.login }, null)),
+        rowBtn('✖', 'orange', 'Fechar o client desta conta', canAct && a.open, () => runCmd('acc.close', { login: a.login }, null, 'Fechar o client de ' + a.login + '?')),
+        me && me.role === 'owner' ? rowBtn('🗑', 'red', 'Excluir esta conta da lista (e fechar o client dela, se estiver aberto)', comp.online, () => runCmd('acc.remove', { login: a.login }, null, 'EXCLUIR a conta ' + a.login + ' da lista? Se ela tiver um client aberto, ele será fechado. Não dá para desfazer.')) : null),
       h('div', { class: 'stat', color: a.statusColor, title: a.status, text: (a.open ? '' : '○ ') + a.status })));
   }
+}
+
+// ------------------------------------------------------------------ CONFIGURAÇÕES DO PROGRAMA
+// O site NUNCA enxerga pastas do computador: arquivos são ENVIADOS daqui para a pasta do CurseBox, e o caminho do Wow.exe é digitado.
+function pickAndUpload(kind, accept, comp) {
+  const inp = h('input', { type: 'file', accept });
+  inp.addEventListener('change', () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    if (f.size > 300 * 1024) return toast('Arquivo grande demais (máximo 300 KB).', true);
+    const r = new FileReader();
+    r.onload = () => runCmd('app.upload', { kind, data: String(r.result).split(',')[1] || '' }, null, null, comp.id, '✔ Arquivo enviado para ' + comp.name + '.');
+    r.readAsDataURL(f);
+  });
+  inp.click();
+}
+function renderSettings(force) {
+  const box = $('settingsBox'); if (!box) return;
+  const ae = document.activeElement;
+  if (!force && box.contains(ae) && ae.matches('input,select')) return;   // não atrapalha quem está digitando/arrastando
+  clear(box);
+  const comp = computers.find(c => c.id === selPc), st = selPc && states[selPc] ? states[selPc].state : null, S = st && st.settings;
+  if (!comp) { box.append(h('div', { class: 'muted', text: 'Escolha um computador.' })); return; }
+  if (!S) { box.append(h('div', { class: 'muted', text: comp.online ? 'Aguardando dados do CurseBox… (se demorar, atualize o CurseBox deste computador para a versão 1.5.0 ou mais nova)' : 'Computador offline.' })); return; }
+  const operator = !!(me && ROLE_RANK[me.role] >= 2), owner = !!(me && me.role === 'owner'), on = comp.online;
+  const cmd = (name, args, btn, ok) => runCmd(name, args, btn, null, comp.id, ok);
+  const card = (title, note, ...kids) => h('div', { class: 'card' }, h('h3', { text: title }), note ? h('div', { class: 'muted small', text: note }) : null, ...kids);
+  const fileRow = (label, current, kind, accept) => h('div', { class: 'frow' },
+    h('span', { class: 'flabel', text: label }), h('span', { class: current ? 'fname' : 'fname muted', title: current || '', text: current || '(vazio)' }),
+    owner ? h('button', { class: 'btn small', text: '📤 Enviar imagem…', disabled: !on, onclick: () => pickAndUpload(kind, accept, comp) }) : null);
+  const IMG = 'image/png,image/jpeg';
+
+  box.append(h('div', { class: 'muted small', text: 'Computador: ' + comp.name + (on ? '' : ' (offline)') + (owner ? '' : ' — só o dono pode enviar arquivos e mudar o Wow.exe.') }));
+
+  // Abrir clients
+  const pathIn = h('input', { class: 'wide', placeholder: 'C:\\...\\_retail_\\Wow.exe', maxlength: 260, spellcheck: 'false' });
+  box.append(card('🚀 Abrir Clients', 'Caminho do Wow.exe usado pelo botão Abrir clients. Digite o caminho completo como ele é NESTE computador (o site não enxerga as pastas dele; o CurseBox confere se o arquivo existe).',
+    h('div', { class: 'frow' }, h('span', { class: 'flabel', text: 'Atual' }), h('span', { class: S.wowExe ? 'fname' : 'fname muted', text: S.wowExe ? S.wowExe + (S.wowExeOk ? ' ✔' : ' ✖ (não encontrado)') : '(não definido)' })),
+    owner ? h('div', { class: 'frow' }, pathIn, h('button', { class: 'btn small green', text: 'Salvar caminho', disabled: !on, onclick: () => {
+      const v = pathIn.value.trim().replace(/^"|"$/g, ''); if (!v) return toast('Digite o caminho completo do Wow.exe.', true);
+      cmd('app.wowexe', { path: v }, null, '✔ Caminho do Wow.exe salvo.');
+    } })) : null));
+
+  // Prints
+  box.append(card('🔄 Sequência de login e sincronização', 'Prints (PNG ou JPG, até 300 KB) que o CurseBox usa para reconhecer cada tela. Enviar um novo substitui o anterior.',
+    fileRow('Botão antes do login', S.prints.preLogin, 'preLogin', IMG), fileRow('Seleção de personagem (login)', S.prints.char, 'char', IMG), fileRow('Dentro do jogo', S.prints.inGame, 'inGame', IMG),
+    fileRow('Sync: conta em jogo', S.prints.syncOn, 'syncOn', IMG), fileRow('Sync: tela de login', S.prints.syncOff, 'syncOff', IMG), fileRow('Sync: seleção de personagem', S.prints.syncChar, 'syncChar', IMG)));
+
+  // Prints de erro
+  const errList = (title, arr, kind, uploadKind, cls) => h('div', {}, h('div', { class: 'glabel', text: title }),
+    ...(arr.length ? arr : []).map((n, i) => h('div', { class: 'frow' }, h('span', { class: 'fname', title: n, text: n }),
+      owner ? h('button', { class: 'rowbtn red', text: '🗑', title: 'Remover este print', disabled: !on, onclick: () => runCmd('app.errremove', { kind, index: i }, null, 'Remover o print de erro "' + n + '"?', comp.id, '✔ Print removido.') }) : null)),
+    arr.length ? null : h('div', { class: 'muted small', text: '(nenhum)' }),
+    owner ? h('button', { class: 'btn small ' + cls, text: '➕ Adicionar', disabled: !on, onclick: () => pickAndUpload(uploadKind, IMG, comp) }) : null);
+  box.append(card('🚨 Prints de erro', 'Se um destes aparecer durante o login, a conta fica marcada (normal = aviso/desconexão; crítico = erro crítico).',
+    errList('ERRO NORMAL', S.errNormal || [], 'normal', 'errNormal', 'red'), errList('ERRO CRÍTICO', S.errCrit || [], 'crit', 'errCrit', 'red')));
+
+  // Som
+  const sel = h('select', { disabled: !(on && operator) }, ...(S.sounds || []).map(n => h('option', { value: n, text: n, selected: n === S.sound })));
+  sel.addEventListener('change', () => cmd('app.sound', { name: sel.value }, null, '✔ Som alterado.'));
+  const vol = h('input', { type: 'range', min: 0, max: 100, step: 1, value: S.volume, disabled: !(on && operator) });
+  const volTxt = h('span', { class: 'fname', text: S.volume + '%' });
+  vol.addEventListener('input', () => { volTxt.textContent = vol.value + '%'; });
+  vol.addEventListener('change', () => cmd('app.volume', { value: +vol.value }, null, '✔ Volume ' + vol.value + '%.'));
+  box.append(card('🔊 Som do alerta de whisper', 'O som toca no computador onde o CurseBox está. Ao trocar o som ou o volume o próprio CurseBox já toca uma prévia.',
+    h('div', { class: 'frow' }, h('span', { class: 'flabel', text: 'Som' }), sel),
+    h('div', { class: 'frow' }, h('span', { class: 'flabel', text: 'Volume' }), vol, volTxt),
+    h('div', { class: 'frow' }, h('span', { class: 'flabel', text: 'Arquivo .wav' }), h('span', { class: S.customSound ? 'fname' : 'fname muted', text: S.customSound || '(nenhum)' }),
+      owner ? h('button', { class: 'btn small', text: '📤 Enviar .wav…', disabled: !on, onclick: () => pickAndUpload('wav', 'audio/wav,audio/x-wav,.wav', comp) }) : null),
+    h('div', { class: 'row' }, h('button', { class: 'btn small blue', text: '🔊 Testar som', disabled: !(on && operator), onclick: e => cmd('app.testsound', {}, e.currentTarget, '🔊 Som tocado no computador.') }))));
+
+  // Piscar
+  box.append(card('🔔 Piscar das janelas do WoW', 'Liga/desliga o piscar das janelas do WoW na barra de tarefas quando chega whisper.',
+    h('div', { class: 'row' }, h('button', { class: 'btn small gold', text: S.flashOn ? '🔔 Piscar: ON (clique para desligar)' : '🔕 Piscar: OFF (clique para ligar)', disabled: !(on && operator), onclick: e => cmd('app.flash', {}, e.currentTarget, null) }))));
+}
+box_settings_init();
+function box_settings_init() {
+  // ao sair de um campo, redesenha com o que chegou enquanto digitava
+  $('settingsBox').addEventListener('focusout', () => setTimeout(() => { if (activeTab === 'settings') renderSettings(); }, 50));
 }
 
 // ------------------------------------------------------------------ ADMINISTRAÇÃO
