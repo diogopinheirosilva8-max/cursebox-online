@@ -1,0 +1,21 @@
+# Blueprint do Render: cria o serviço do CurseBox Online com um clique.
+# Render -> New -> Blueprint -> escolha o repositório com esta pasta -> preencha OWNER_PASS (e COMPUTERS) -> Apply.
+services:
+  - type: web
+    name: cursebox-online
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: OWNER_USER
+        value: dono            # usuário do dono do site (pode mudar)
+      - key: OWNER_PASS
+        sync: false            # o Render pergunta ao criar: escolha uma senha (8+ caracteres)
+      - key: SESSION_SECRET
+        generateValue: true    # gerado automaticamente
+      - key: COMPUTERS
+        sync: false            # computadores fixos: Nome=segredo (16+ caracteres). Ex.: Casa=trocar-por-um-segredo-longo-123

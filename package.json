@@ -1,0 +1,13 @@
+{
+  "name": "cursebox-online",
+  "version": "1.0.0",
+  "description": "Servidor e site do CurseBox Online: chat global e painel de contas de vários computadores.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

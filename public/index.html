@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CurseBox Online</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="loginView" class="center hidden">
+    <form id="loginForm" class="card login">
+      <div class="brand">CurseBox <span class="ver">Online</span></div>
+      <label>Usuário<input id="lUser" autocomplete="username" required></label>
+      <label>Senha<input id="lPass" type="password" autocomplete="current-password" required></label>
+      <button class="btn green" type="submit">Entrar</button>
+      <div id="lErr" class="err"></div>
+    </form>
+  </div>
+
+  <!-- APP -->
+  <div id="appView" class="hidden">
+    <header class="top">
+      <div class="brand">CurseBox <span class="ver" id="verText">Online</span></div>
+      <div class="pill" id="cntAccounts">👤 0 contas</div>
+      <div class="pill" id="cntOpen">🎮 0 abertos</div>
+      <div class="status" id="globalStatus"><span class="muted">Escolha um computador.</span></div>
+      <div class="spacer"></div>
+      <div class="conn" id="connState">● conectando…</div>
+      <button class="btn small" id="btnSound" title="Som ao chegar whisper">🔔 Som ON</button>
+      <span class="muted" id="meText"></span>
+      <button class="btn small" id="btnPass">🔑 Senha</button>
+      <button class="btn small red" id="btnLogout">Sair</button>
+    </header>
+
+    <div class="pcbar" id="pcBar"></div>
+
+    <nav class="tabs" id="tabs">
+      <button data-tab="chat" class="tab active">🌐 Chat global <span class="badge hidden" id="chatBadge">0</span></button>
+      <button data-tab="accounts" class="tab">👤 Contas e Macros</button>
+      <button data-tab="admin" class="tab hidden" id="tabAdmin">🛡️ Administração</button>
+    </nav>
+
+    <!-- CHAT GLOBAL -->
+    <section id="tab-chat" class="tabpane">
+      <div class="chatwrap">
+        <aside class="convlist">
+          <div class="convtools">
+            <input id="convSearch" placeholder="Procurar buyer...">
+            <select id="convPc"></select>
+          </div>
+          <div id="convItems" class="convitems"></div>
+        </aside>
+        <main class="convview">
+          <div id="convHead" class="convhead"><span class="muted">Escolha uma conversa à esquerda.</span></div>
+          <div id="msgs" class="msgs"></div>
+          <form id="sendForm" class="sendbar hidden">
+            <input id="sendText" maxlength="500" autocomplete="off" placeholder="Responder no jogo (whisper)...">
+            <button class="btn green" type="submit" id="sendBtn">Enviar</button>
+          </form>
+          <div id="sendInfo" class="muted small"></div>
+        </main>
+      </div>
+    </section>
+
+    <!-- CONTAS E MACROS (por computador) -->
+    <section id="tab-accounts" class="tabpane hidden">
+      <div class="toolbar" id="toolbar">
+        <div class="group"><span class="glabel">LOGIN</span>
+          <button class="btn green" disabled data-cmd="login.all" data-heavy="1" data-confirm="Iniciar o login automático das contas que estão na tela de login?">▶ Logar contas</button>
+          <button class="btn gold" disabled data-cmd="login.enterall" data-heavy="1" id="btnEnterAll" title="Envia Enter nas contas em seleção de personagem e espera entrarem no jogo.">👤 Logar todas (0)</button>
+          <button class="btn gold" disabled data-cmd="login.pause" data-busy="1" id="btnPause">⏸ Pausar</button>
+          <button class="btn red" disabled data-cmd="login.stop" data-busy="1" title="Cancela a tarefa em andamento no CurseBox.">⏹ Parar</button>
+        </div>
+        <div class="group"><span class="glabel">CLIENTS</span>
+          <button class="btn blue" disabled data-cmd="clients.open" data-heavy="1" data-confirm="Abrir os clients do WoW de todas as contas sem janela neste computador?">🚀 Abrir clients</button>
+          <button class="btn purple" disabled data-cmd="clients.reload" data-heavy="1" data-confirm="Enviar /reload em todos os clients abertos?">Reload</button>
+          <button class="btn gold" disabled data-cmd="clients.sync" data-heavy="1" title="Procura as janelas do WoW e atualiza o estado das contas.">🔄 Sincronizar</button>
+        </div>
+        <div class="group"><span class="glabel">MACRO</span>
+          <span class="muted small" id="macroMin">mín. — s</span>
+          <input class="numin" id="macMin" type="number" min="1" max="3600" title="Intervalo mínimo (s)" disabled>
+          <input class="numin" id="macMax" type="number" min="2" max="3600" title="Intervalo máximo (s)" disabled>
+          <button class="btn gold" disabled id="btnMacApply" title="Aplica mínimo e máximo a todas as contas.">Aplicar</button>
+          <button class="btn green" disabled data-cmd="macro.on" data-heavy="1" data-confirm="Ligar a macro de todas as contas com janela?">▶ Ligar</button>
+          <button class="btn red" disabled data-cmd="macro.off">⏹ Desligar</button>
+          <button class="btn blue" disabled data-cmd="macro.cyclestop" id="btnCycle" title="O ciclo só pode ser iniciado no próprio CurseBox (ele pergunta os tempos). Aqui dá para parar.">Ciclo</button>
+        </div>
+        <div class="group"><span class="glabel">ALERTAS</span>
+          <button class="btn gray" disabled data-cmd="notif.clear">🧹 Limpar notif.</button>
+        </div>
+        <div class="note" id="toolNote"></div>
+      </div>
+      <div class="realms" id="realms"></div>
+      <div class="macrocount" id="macroCount"></div>
+      <div id="accList" class="acclist"></div>
+    </section>
+
+    <!-- ADMINISTRAÇÃO -->
+    <section id="tab-admin" class="tabpane hidden">
+      <div class="adminwrap">
+        <div class="card">
+          <h3>💻 Computadores (CurseBox)</h3>
+          <div class="row">
+            <input id="pcNewName" placeholder="Nome do computador (ex.: Casa, Servidor 2)" maxlength="40">
+            <button class="btn green" id="pcAdd">➕ Adicionar</button>
+          </div>
+          <div id="pcTable"></div>
+        </div>
+        <div class="card">
+          <h3>👥 Usuários do site</h3>
+          <div class="row wrap">
+            <input id="uName" placeholder="usuário" maxlength="32">
+            <input id="uPass" type="password" placeholder="senha (8+)" autocomplete="new-password">
+            <select id="uRole">
+              <option value="chat">chat (só responde whispers)</option>
+              <option value="operator">operador (chat + contas/macros)</option>
+              <option value="owner">dono (tudo)</option>
+            </select>
+            <button class="btn green" id="uAdd">➕ Criar</button>
+          </div>
+          <div class="muted small">Computadores liberados para o novo usuário: marque na tabela abaixo depois de criar (padrão: nenhum).</div>
+          <div id="userTable"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="modal" class="modal hidden"><div class="card modalbox" id="modalBox"></div></div>
+  <script src="/app.js"></script>
+</body>
+</html>
